@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mic Night</title>
+<meta name="description" content="Turn phones into karaoke mics. The big screen plays the song and mixes in every voice.">
+<meta name="theme-color" content="#1a26dc"><meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="apple-mobile-web-app-title" content="Mic Night">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a26dc'/%3E%3Ccircle cx='40' cy='23' r='13' fill='%23ffe81a'/%3E%3Cpath d='M29 27 12 49l4 4 22-17z' fill='white'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&display=swap">
+<style>/*CSS*/</style></head><body>
+
+<main id="home" class="pad">
+ <h1 class="wipe sing">Mic Night</h1>
+ <p>Phones are the mics. The big screen plays the song and mixes in your voices.</p>
+ <button class="pick pri" id="goStage"><b>This is the screen</b><span>The laptop or TV that has the speakers</span></button>
+ <button class="pick" id="goJoin"><b>This is a mic</b><span>Any phone on the same Wi‑Fi</span></button>
+ <button class="pick" id="goSolo"><b>Just this one device</b><span>Song and mic together, plugged in by cable</span></button>
+</main>
+
+<main id="join" class="pad" hidden>
+ <h2 style="font-size:40px">Grab a mic</h2>
+ <form id="jform" autocomplete="off">
+  <label for="jcode">Code on the big screen</label>
+  <input type="text" id="jcode" maxlength="5" autocapitalize="characters" autocorrect="off" spellcheck="false" required>
+  <label for="jname">Your name</label>
+  <input type="text" id="jname" maxlength="16" placeholder="Shown on the screen" required>
+  <button class="pri">Join and turn on my mic</button>
+ </form>
+ <p class="small" id="jmsg" role="status" style="margin-top:14px">Your phone will ask to use the microphone. Tap Allow.</p>
+</main>
+
+<main id="stage" hidden>
+ <div id="view">
+  <div id="player" hidden></div>
+  <section id="lobby">
+   <div><h1 id="lhead" class="wipe sing">Scan to sing</h1>
+    <div id="code" class="big">·····</div>
+    <p id="lmsg">Point your phone's camera at the square. No app to install.</p></div>
+   <div class="qr" id="qr"></div>
+  </section>
+  <section id="block" hidden><h2 id="bhead"></h2><p id="bmsg"></p>
+   <div><button class="pri" id="bopen">Open it on YouTube</button> <button id="bskip">Skip it</button></div></section>
+  <aside id="drawer" class="songs" hidden></aside>
+ </div>
+ <div id="bar">
+  <div id="singers"></div><div id="next"></div><div id="mini"></div>
+  <button id="bSelf">Sing from this device</button><button id="bSongs">Songs</button><button id="bFull">Full screen</button>
+ </div>
+</main>
+
+<main id="mic" class="pad" hidden>
+ <div id="mhead"><span id="mroom"></span><span id="mstat" role="status">Connecting</span></div>
+ <div id="mtabs" role="tablist"><button role="tab" id="tMic" aria-selected="true">Mic</button><button role="tab" id="tSongs" aria-selected="false">Songs</button></div>
+ <section id="mlive">
+  <button id="micb" aria-label="Turn mic on or off"><svg viewBox="0 0 200 200" aria-hidden="true">
+   <defs><pattern id="mesh" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H12M0 0V12" stroke="#8a90b8" stroke-width="4"/></pattern>
+   <radialGradient id="ball" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#d5d8ea"/><stop offset="1" stop-color="#7b81ad"/></radialGradient></defs>
+   <circle id="ring" cx="100" cy="100" r="98"/><circle cx="100" cy="100" r="78" fill="url(#ball)"/><circle cx="100" cy="100" r="78" fill="url(#mesh)" opacity=".75"/>
+   <path d="M23 88h154v24H23z" fill="#fff"/><path d="M23 106h154v6H23z" fill="#a9aed0"/></svg></button>
+  <h2 id="mword">Mic off</h2><p id="mhint" class="small">Tap the mic to go live</p>
+  <div class="row"><label for="rVol">Volume</label><input type="range" id="rVol" min="0" max="200" value="100"></div>
+  <div class="row"><label for="rEcho">Echo</label><input type="range" id="rEcho" min="0" max="100" value="35"></div>
+  <select id="mdev" aria-label="Which microphone"></select>
+  <button id="cheer" class="pri" style="width:100%">Applause</button>
+ </section>
+ <section id="msongs" class="songs" hidden></section>
+</main>
+<script>/*JS*/</script></body></html>
