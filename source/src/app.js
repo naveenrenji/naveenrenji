@@ -16,7 +16,7 @@ function startStage(solo) {
   const player = makePlayer($('player'), {
     playing: p => { if (st.playing !== p) { st.playing = p; sync(); } }, ended: () => next(), note: n => { if (st.note !== n) { st.note = n; say(n); sync(); } },
     fail: m => { say(m); st.note = m; st.playing = false; sync(); setTimeout(() => { if (st.note === m) next(); }, 4000); },
-    blocked: s => { blockedSong = s; st.playing = false; st.note = 'Open it from the big screen'; $('bhead').textContent = s.t === 'YouTube video' ? 'This one only plays on YouTube' : s.t; $('bmsg').textContent = 'The channel doesn’t allow this video on other sites. Open it in a new tab and the mics stay live over it, or skip it and look for a Zoom Karaoke version.'; $('block').hidden = false; $('lobby').hidden = true; sync(); $('bopen').focus(); } });
+    blocked: s => { blockedSong = s; st.playing = false; st.note = 'Open it from the big screen'; $('bhead').textContent = s.t === 'YouTube video' ? 'Play this one on YouTube' : s.t; $('bmsg').textContent = 'YouTube won’t play this one inside the app, often because the channel doesn’t allow it. Open it in a new tab and the mics stay live over it, or skip it and look for a Zoom Karaoke version.'; $('block').hidden = false; $('lobby').hidden = true; sync(); $('bopen').focus(); } });
   $('bopen').onclick = () => { if (blockedSong) window.open('https://www.youtube.com/watch?v=' + blockedSong.id, '_blank'); };
   $('bskip').onclick = () => next();
 

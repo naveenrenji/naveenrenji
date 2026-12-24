@@ -7681,8 +7681,8 @@ input[type=range]::-moz-range-thumb {
         blockedSong = s;
         st.playing = false;
         st.note = "Open it from the big screen";
-        $("bhead").textContent = s.t === "YouTube video" ? "This one only plays on YouTube" : s.t;
-        $("bmsg").textContent = "The channel doesn’t allow this video on other sites. Open it in a new tab and the mics stay live over it, or skip it and look for a Zoom Karaoke version.";
+        $("bhead").textContent = s.t === "YouTube video" ? "Play this one on YouTube" : s.t;
+        $("bmsg").textContent = "YouTube won’t play this one inside the app, often because the channel doesn’t allow it. Open it in a new tab and the mics stay live over it, or skip it and look for a Zoom Karaoke version.";
         $("block").hidden = false;
         $("lobby").hidden = true;
         sync();
