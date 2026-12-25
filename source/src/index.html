@@ -13,7 +13,7 @@
  <p>Phones are the mics. The big screen plays the song and mixes in your voices.</p>
  <button class="pick pri" id="goStage"><b>This is the screen</b><span>The laptop or TV that has the speakers</span></button>
  <button class="pick" id="goJoin"><b>This is a mic</b><span>Any phone on the same Wi‑Fi</span></button>
- <button class="pick" id="goSolo"><b>Just this one device</b><span>Song and mic together, plugged in by cable</span></button>
+ <button class="pick" id="goSolo"><b>This phone does it all</b><span>Host, song and mic on one phone, with a speaker connected</span></button>
 </main>
 
 <main id="join" class="pad" hidden>
@@ -26,6 +26,8 @@
   <button class="pri">Join and turn on my mic</button>
  </form>
  <p class="small" id="jmsg" role="status" style="margin-top:14px">Your phone will ask to use the microphone. Tap Allow.</p>
+ <hr><p class="small">TV sound lagging? Put a laptop or spare phone by the speakers, open this page on it, type the code and use it for the voices instead.</p>
+ <button type="button" id="beVoice" style="width:100%;margin-top:10px">Make this the voice speaker</button>
 </main>
 
 <main id="stage" hidden>
@@ -61,6 +63,9 @@
   <div class="row"><label for="rEcho">Echo</label><input type="range" id="rEcho" min="0" max="100" value="35"></div>
   <select id="mdev" aria-label="Which microphone"></select>
   <button id="cheer" class="pri" style="width:100%">Applause</button>
+  <button id="mtest" style="width:100%;margin-top:8px">Measure my real delay</button>
+  <p id="mreal" class="small" role="status" style="margin-top:10px" hidden></p>
+  <p id="slowtip" class="warn" style="margin-top:12px;text-align:left" hidden>That’s too slow to sing with. Open this page on a laptop or spare phone near the TV, choose “This is a mic”, type the room code, and tap “Make this the voice speaker”.</p>
  </section>
  <section id="msongs" class="songs" hidden></section>
 </main>

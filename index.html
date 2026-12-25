@@ -589,6 +589,124 @@ input[type=range]::-moz-range-thumb {
   color: var(--yel);
   font-weight: 800;
 }
+#join hr {
+  border: 0;
+  border-top: 2px solid var(--soft);
+  width: 100%;
+  margin: 26px 0 18px;
+}
+#stage.voice #lobby {
+  grid-template-columns: 1fr;
+  text-align: center;
+  align-content: center;
+}
+#stage.voice #lobby p {
+  margin-left: auto;
+  margin-right: auto;
+}
+.li.pic {
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+}
+.li.pic img {
+  width: 88px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+  background: var(--deep);
+}
+.setup {
+  background: var(--deep);
+  border-radius: 18px;
+  padding: 4px 16px;
+  margin-top: 12px;
+}
+#drawer .setup {
+  background: var(--blue);
+}
+.setup ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+.setup li {
+  margin-bottom: 8px;
+}
+.setup code {
+  background: var(--soft);
+  padding: 2px 6px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.mine {
+  background: var(--blue);
+  border-radius: 18px;
+  padding: 10px 16px 14px;
+  margin: 10px 0;
+}
+.mine .row {
+  color: #fff;
+}
+@media (max-width: 760px) {
+  #stage.solo #view {
+    display: block;
+    overflow-y: auto;
+  }
+  #stage.solo #player {
+    position: sticky;
+    top: 0;
+    height: 56.25vw;
+    z-index: 3;
+  }
+  #stage.solo #player.card {
+    height: auto;
+    padding: 10px 0;
+    position: static;
+  }
+  #stage.solo #lobby {
+    position: static;
+    grid-template-columns: minmax(0, 1fr) 116px;
+    text-align: left;
+    padding: max(16px, env(safe-area-inset-top)) 18px 14px;
+    grid-gap: 14px;
+    overflow: visible;
+  }
+  #stage.solo #lobby h1 {
+    font-size: 34px;
+  }
+  #stage.solo #code {
+    display: none;
+  }
+  #stage.solo #lobby p {
+    margin: 6px 0 0;
+    font-size: 15px;
+  }
+  #stage.solo .qr {
+    width: 116px;
+    padding: 8px;
+    border-radius: 12px;
+  }
+  #stage.solo #block {
+    position: static;
+    padding: 22px 18px;
+  }
+  #stage.solo #drawer {
+    position: static;
+    width: 100%;
+    padding: 14px 18px 24px;
+  }
+  #stage.solo #dclose,
+  #stage.solo #bSongs,
+  #stage.solo #bFull,
+  #stage.solo #next {
+    display: none;
+  }
+  #stage.solo #bar {
+    flex-wrap: nowrap;
+  }
+  #stage.solo #singers {
+    flex: 1 1 0;
+  }
+}
 </style></head><body>
 
 <main id="home" class="pad">
@@ -596,7 +714,7 @@ input[type=range]::-moz-range-thumb {
  <p>Phones are the mics. The big screen plays the song and mixes in your voices.</p>
  <button class="pick pri" id="goStage"><b>This is the screen</b><span>The laptop or TV that has the speakers</span></button>
  <button class="pick" id="goJoin"><b>This is a mic</b><span>Any phone on the same Wi‑Fi</span></button>
- <button class="pick" id="goSolo"><b>Just this one device</b><span>Song and mic together, plugged in by cable</span></button>
+ <button class="pick" id="goSolo"><b>This phone does it all</b><span>Host, song and mic on one phone, with a speaker connected</span></button>
 </main>
 
 <main id="join" class="pad" hidden>
@@ -609,6 +727,8 @@ input[type=range]::-moz-range-thumb {
   <button class="pri">Join and turn on my mic</button>
  </form>
  <p class="small" id="jmsg" role="status" style="margin-top:14px">Your phone will ask to use the microphone. Tap Allow.</p>
+ <hr><p class="small">TV sound lagging? Put a laptop or spare phone by the speakers, open this page on it, type the code and use it for the voices instead.</p>
+ <button type="button" id="beVoice" style="width:100%;margin-top:10px">Make this the voice speaker</button>
 </main>
 
 <main id="stage" hidden>
@@ -644,6 +764,9 @@ input[type=range]::-moz-range-thumb {
   <div class="row"><label for="rEcho">Echo</label><input type="range" id="rEcho" min="0" max="100" value="35"></div>
   <select id="mdev" aria-label="Which microphone"></select>
   <button id="cheer" class="pri" style="width:100%">Applause</button>
+  <button id="mtest" style="width:100%;margin-top:8px">Measure my real delay</button>
+  <p id="mreal" class="small" role="status" style="margin-top:10px" hidden></p>
+  <p id="slowtip" class="warn" style="margin-top:12px;text-align:left" hidden>That’s too slow to sing with. Open this page on a laptop or spare phone near the TV, choose “This is a mic”, type the room code, and tap “Make this the voice speaker”.</p>
  </section>
  <section id="msongs" class="songs" hidden></section>
 </main>
@@ -2987,16 +3110,85 @@ input[type=range]::-moz-range-thumb {
   // src/app.js
   var import_qrcode_generator = __toESM(require_qrcode());
 
+  // src/fast.js
+  var CODE = `
+class Cap extends AudioWorkletProcessor {
+  constructor() { super(); this.seq = 0; this.fresh(); }
+  fresh() { this.buf = new ArrayBuffer(8 + 768); const d = new DataView(this.buf); d.setUint32(0, this.seq++, true); d.setUint32(4, sampleRate, true); this.a = new Int16Array(this.buf, 8); this.n = 0; }
+  process(inp) { const x = inp[0] && inp[0][0]; for (let i = 0; i < 128; i++) { const v = x ? x[i] : 0; this.a[this.n++] = v >= 1 ? 32767 : v <= -1 ? -32768 : v * 32767; if (this.n === 384) { this.port.postMessage(this.buf, [this.buf]); this.fresh(); } } return true; }
+}
+class Play extends AudioWorkletProcessor {
+  constructor() { super(); this.B = new Float32Array(65536); this.w = -1; this.r = 0; this.on = false; this.k = 1; this.adj = 0; this.margin = 96; this.lo = 1e9; this.c = 0; this.g = 0; this.last = 0; this.u = 0; this.sum = 0; this.m = 0; this.xf = 0; this.r2 = 0;
+    this.port.onmessage = e => this.push(e.data); }
+  push(buf) { const d = new DataView(buf), at = d.getUint32(0, true) * 384, rate = d.getUint32(4, true), a = new Int16Array(buf, 8), B = this.B;
+    if (rate < 7000 || rate > 200000) return; this.rate = rate; this.k = rate / sampleRate;
+    if (this.w < 0 || at < this.w - 24000 || at > this.w + 24000) { this.w = at; this.r = at; this.on = false; }
+    for (let v = this.w > 0 ? B[(this.w - 1) & 65535] : 0; this.w < at; this.w++) { v *= .97; B[this.w & 65535] = v; }
+    for (let i = 0; i < a.length; i++) B[(at + i) & 65535] = a[i] / 32768;
+    this.w = Math.max(this.w, at + a.length); }
+  at(r) { const i = Math.floor(r), f = r - i, a = this.B[i & 65535]; return f ? a + f * (this.B[(i + 1) & 65535] - a) : a; }
+  process(_, out) { const o = out[0][0], step = this.k * (1 + this.adj), need = 128 * step + 2, have = this.w - this.r;
+    if (this.on && have < need) { this.on = false; this.u++; this.margin = Math.min(this.margin + 96, 2400); }
+    if (!this.on && this.w >= 0 && have >= need + this.margin) { this.on = true; this.g = 0; this.lo = 1e9; }
+    if (!this.on) { for (let i = 0; i < 128; i++) { this.last *= .96; o[i] = this.last; } }
+    else { this.lo = Math.min(this.lo, have - need); this.sum += have; this.m++;
+      for (let i = 0; i < 128; i++) { let v = this.at(this.r); this.r += step;
+        if (this.xf > 0) { const q = this.xf-- / 128; v = v * (1 - q) + this.at(this.r2) * q; this.r2 += step; }
+        if (this.g < 1) { v = v * this.g + this.last * (1 - this.g); this.g += 1 / 64; } else this.last = v; o[i] = v; } }
+    this.c += 128;
+    if (this.c >= sampleRate / 2) { this.c = 0;
+      if (this.on && this.lo < 1e8) { const x = this.lo - this.margin; if (x > 480) { this.r2 = this.r; this.r += Math.floor(x); this.xf = 128; this.adj = 0; } else this.adj = Math.max(-.003, Math.min(.003, x / this.rate)); this.margin = Math.max(48, this.margin * .985); }
+      this.port.postMessage({ ms: this.m ? this.sum / this.m / this.rate * 1000 : 0, u: this.u, on: this.on }); this.u = 0; this.sum = 0; this.m = 0; this.lo = 1e9; }
+    return true; }
+}
+class Ear extends AudioWorkletProcessor { // hears the test beep come back
+  constructor() { super(); this.t = 0; this.port.onmessage = e => { this.t = e.data; }; }
+  process(inp) { const x = inp[0] && inp[0][0]; if (!x || !this.t || currentTime < this.t) return true; let re = 0, im = 0, e = 0; const w = 2 * Math.PI * 2400 / sampleRate;
+    for (let i = 0; i < 128; i++) { re += x[i] * Math.cos(w * i); im += x[i] * Math.sin(w * i); e += x[i] * x[i]; }
+    const p = (re * re + im * im) / 64; if (e / 128 > 4e-6 && p > e * .45) { this.port.postMessage(currentTime - this.t); this.t = 0; } return true; }
+}
+registerProcessor('mn-cap', Cap); registerProcessor('mn-play', Play); registerProcessor('mn-ear', Ear);`;
+  async function loadWorklets(ctx) {
+    if (!ctx.audioWorklet || !window.AudioWorkletNode) return false;
+    const u = URL.createObjectURL(new Blob([CODE], { type: "text/javascript" }));
+    try {
+      await ctx.audioWorklet.addModule(u);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function lane(conn) {
+    try {
+      const c = conn.peerConnection.createDataChannel("voice", { negotiated: true, id: 101, ordered: false, maxRetransmits: 0 });
+      c.binaryType = "arraybuffer";
+      return c;
+    } catch (e) {
+      return null;
+    }
+  }
+  function outDelay(ctx) {
+    if (ctx.outputLatency) return ctx.outputLatency + (ctx.baseLatency || 0);
+    try {
+      const s = ctx.getOutputTimestamp(), d = ctx.currentTime - s.contextTime - (performance.now() - s.performanceTime) / 1e3;
+      if (d > 0 && d < 2) return d;
+    } catch (e) {
+    }
+    return ctx.baseLatency || 0;
+  }
+
   // src/audio.js
   function makeDesk() {
     const AC = window.AudioContext || window.webkitAudioContext;
     const ctx = new AC({ latencyHint: "interactive" });
-    const out = ctx.createDynamicsCompressor();
-    out.threshold.value = -12;
-    out.ratio.value = 6;
-    out.attack.value = 3e-3;
-    out.release.value = 0.15;
+    const out = ctx.createWaveShaper(), curve = new Float32Array(4097);
+    for (let i = 0; i < 4097; i++) {
+      const x = (i / 2048 - 1) * 1.4, y = Math.abs(x);
+      curve[i] = Math.sign(x) * (y < 0.6 ? y : 0.6 + 0.38 * Math.tanh((y - 0.6) / 0.38));
+    }
+    out.curve = curve;
     out.connect(ctx.destination);
+    const ready = loadWorklets(ctx);
     const echo = ctx.createGain(), dl = ctx.createDelay(1), fb = ctx.createGain(), room = ctx.createConvolver(), roomG = ctx.createGain(), dlG = ctx.createGain();
     dl.delayTime.value = 0.17;
     fb.gain.value = 0.32;
@@ -3025,7 +3217,7 @@ input[type=range]::-moz-range-thumb {
       const p = el.play();
       if (p) p.catch(() => {
       });
-      const src = ctx.createMediaStreamSource(stream), hp = ctx.createBiquadFilter(), vol = ctx.createGain(), send = ctx.createGain(), trim = ctx.createGain(), an = ctx.createAnalyser();
+      const src = ctx.createMediaStreamSource(stream), slow = ctx.createGain(), hp = ctx.createBiquadFilter(), vol = ctx.createGain(), send = ctx.createGain(), trim = ctx.createGain(), an = ctx.createAnalyser();
       hp.type = "highpass";
       hp.frequency.value = 95;
       an.fftSize = 2048;
@@ -3037,7 +3229,8 @@ input[type=range]::-moz-range-thumb {
         f.gain.value = 0;
         return f;
       });
-      src.connect(hp);
+      src.connect(slow);
+      slow.connect(hp);
       hp.connect(notches[0]);
       notches[0].connect(notches[1]);
       notches[1].connect(notches[2]);
@@ -3047,7 +3240,7 @@ input[type=range]::-moz-range-thumb {
       vol.connect(out);
       vol.connect(send);
       send.connect(echo);
-      voices[id] = { el, src, hp, vol, send, an, notches, trim, cut: 1, freq: new Float32Array(an.frequencyBinCount), time: new Float32Array(an.fftSize), hold: 0, bin: -1, nextNotch: 0, squeals: 0 };
+      voices[id] = { el, src, slow, fast: null, last: 0, bad: 0, until: 0, depth: 0, quick: false, hp, vol, send, an, notches, trim, cut: 1, freq: new Float32Array(an.frequencyBinCount), time: new Float32Array(an.fftSize), hold: 0, bin: -1, nextNotch: 0, squeals: 0 };
       setVoice(id, 1, 0.35);
     }
     function setVoice(id, v, e) {
@@ -3060,8 +3253,87 @@ input[type=range]::-moz-range-thumb {
       const x = voices[id];
       if (!x) return;
       x.el.srcObject = null;
-      [x.src, x.hp, x.vol, x.send].forEach((k) => k.disconnect());
+      if (x.fast) {
+        x.fast.play.port.onmessage = null;
+        x.fast.play.disconnect();
+        x.fast.g.disconnect();
+      }
+      if (x.ear) x.ear.disconnect();
+      [x.src, x.slow, x.hp, x.vol, x.send].forEach((k) => k.disconnect());
       delete voices[id];
+    }
+    async function addFast(id, ch) {
+      if (!ch || !await ready) return;
+      const x = voices[id];
+      if (!x || x.fast) return;
+      const play = new AudioWorkletNode(ctx, "mn-play", { numberOfInputs: 0, outputChannelCount: [1] }), g = ctx.createGain();
+      g.gain.value = 0;
+      play.connect(g);
+      g.connect(x.hp);
+      x.fast = { play, g };
+      ch.onmessage = (e) => {
+        if (voices[id] !== x || !(e.data instanceof ArrayBuffer) || e.data.byteLength !== 776) return;
+        x.last = performance.now();
+        play.port.postMessage(e.data, [e.data]);
+      };
+      play.port.onmessage = (e) => {
+        const m = e.data, t = performance.now();
+        x.depth = m.ms;
+        x.bad = x.bad * 0.8 + m.u;
+        if (x.bad > 9) {
+          x.until = t + 2e4;
+          x.bad = 0;
+        }
+        x.runs = m.on;
+      };
+    }
+    function pick() {
+      const t = performance.now();
+      Object.keys(voices).forEach((id) => {
+        const x = voices[id];
+        if (!x.fast) return;
+        const q = t - x.last < 400 && !!x.runs && t > x.until;
+        if (q === x.quick) return;
+        x.quick = q;
+        x.fast.g.gain.setTargetAtTime(q ? 1 : 0, ctx.currentTime, 6e-3);
+        x.slow.gain.setTargetAtTime(q ? 0 : 1, ctx.currentTime, 6e-3);
+      });
+    }
+    async function measure(id) {
+      if (!await ready || !voices[id]) return 0;
+      const x = voices[id];
+      if (!x.ear) {
+        x.ear = new AudioWorkletNode(ctx, "mn-ear");
+        x.hp.connect(x.ear);
+        const z = ctx.createGain();
+        z.gain.value = 0;
+        x.ear.connect(z);
+        z.connect(ctx.destination);
+      }
+      const got = [];
+      for (let k = 0; k < 6 && voices[id] === x; k++) {
+        const T = ctx.currentTime + 0.06, o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 2400;
+        g.gain.setValueAtTime(0, T);
+        g.gain.linearRampToValueAtTime(0.5, T + 2e-3);
+        g.gain.setValueAtTime(0.5, T + 0.05);
+        g.gain.linearRampToValueAtTime(0, T + 0.06);
+        o.connect(g);
+        g.connect(out);
+        o.start(T);
+        o.stop(T + 0.07);
+        const d = await new Promise((ok) => {
+          const to = setTimeout(() => ok(0), 1100);
+          x.ear.port.onmessage = (e) => {
+            clearTimeout(to);
+            setTimeout(() => ok(e.data), 450);
+          };
+          x.ear.port.postMessage(T);
+        });
+        if (d) got.push(d * 1e3);
+      }
+      got.sort((a, b) => a - b);
+      return got.length < 3 ? 0 : Math.round(got[got.length >> 1]);
     }
     function level(id) {
       const x = voices[id];
@@ -3082,11 +3354,12 @@ input[type=range]::-moz-range-thumb {
       const f = x.freq, hz = ctx.sampleRate / x.an.fftSize, lo = Math.ceil(120 / hz), hi = Math.floor(9e3 / hz);
       let b = lo, under = -200, over = -200, pk = 0;
       for (let i = lo; i < hi; i++) if (f[i] > f[b]) b = i;
-      for (let i = lo; i < b - 5; i++) if (f[i] > under) under = f[i];
+      for (let i = lo; i < Math.min(b - 5, b * 0.88); i++) if (f[i] > under) under = f[i];
       for (let i = b + 6; i < hi; i++) if (f[i] > over) over = f[i];
       for (let i = 0; i < x.time.length; i++) pk = Math.max(pk, Math.abs(x.time[i]));
-      const pure = f[b] > -34 && f[b] - Math.max(under, over) > 32, high = b * hz > 1100 && f[b] > -26 && f[b] - under > 24, slam = pk > 0.97;
-      x.hold = (pure || high || slam) && Math.abs(b - x.bin) <= 1 ? x.hold + 1 : 0;
+      const pure = f[b] > -34 && f[b] - Math.max(under, over) > 32, high = b * hz > 1100 && f[b] > -26 && f[b] - under > 24, slam = pk > 0.97 && b * hz > 500 && f[b] - under > 24;
+      const step = Math.abs(b - x.bin);
+      x.hold = (pure || slam) && step <= 1 || high && step <= Math.max(1, b * 0.09) ? x.hold + (pure || high ? 1 : 0.35) : 0;
       x.bin = b;
       if (x.hold < 7) return 0;
       x.hold = 0;
@@ -3138,7 +3411,7 @@ input[type=range]::-moz-range-thumb {
       g.gain.linearRampToValueAtTime(0, t + 3.1);
       s.start();
     }
-    return { ctx, out, voices, addVoice, setVoice, removeVoice, level, hunt, applause, resume: () => ctx.resume() };
+    return { ctx, out, voices, addVoice, setVoice, removeVoice, addFast, pick, measure, level, hunt, applause, resume: () => ctx.resume() };
   }
   async function openMic(deviceId) {
     const a = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
@@ -3249,30 +3522,42 @@ input[type=range]::-moz-range-thumb {
       if (!l.length) book.append(E("p", { className: "small", textContent: "Not in the songbook. Press Search to look on YouTube." }));
     }
     find.oninput = drawBook;
-    fForm.onsubmit = async (e) => {
+    let state = { search: false }, waitT;
+    fForm.onsubmit = (e) => {
       e.preventDefault();
       const q = find.value.trim();
       if (!q) return;
-      const key2 = store.get("mn-key"), url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q + " zoom karaoke");
+      find.blur();
       hits.textContent = "";
-      if (!key2) {
-        const a = E("a", { href: url, target: "_blank", rel: "noopener", textContent: "Open YouTube results for “" + q + "”" });
-        hits.append(E("p", { style: "margin-top:12px" }, a), E("p", { className: "small", textContent: "Pick a video, tap Share, Copy link, then come back and paste it below." }));
+      if (!state.search) {
+        const a = E("a", { href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q + " zoom karaoke"), target: "_blank", rel: "noopener", textContent: "Open YouTube results for “" + q + "”" });
+        hits.append(E("p", { style: "margin-top:12px" }, a), E("p", { className: "small", textContent: "Pick a video, tap Share, Copy link, then paste it below. Or turn on in-app search." }));
+        setup.open = true;
         return;
       }
-      try {
-        const j = await (await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=8&q=" + encodeURIComponent(q + " karaoke") + "&key=" + encodeURIComponent(key2))).json();
-        if (!j.items) throw new Error(j.error && j.error.message || "no answer");
-        const txt = (h) => new DOMParser().parseFromString(h, "text/html").documentElement.textContent;
-        j.items.forEach((i) => {
-          const s = { k: "yt", id: i.id.videoId, t: txt(i.snippet.title), by: txt(i.snippet.channelTitle) };
-          hits.append(row(s, [E("button", { type: "button", className: "pri", textContent: "Add", onclick: () => add(s) })]));
-        });
-        if (!j.items.length) hits.append(E("p", { className: "small", textContent: "YouTube found nothing for that." }));
-      } catch (err) {
-        hits.append(E("p", { className: "warn", textContent: "YouTube search failed: " + err.message }));
-      }
+      hits.append(E("p", { className: "small", style: "margin-top:10px", textContent: "Searching YouTube…" }));
+      clearTimeout(waitT);
+      waitT = setTimeout(() => showHits({ err: "No answer from the screen. Is it still connected?" }), 12e3);
+      send({ t: "find", q });
     };
+    function showHits(r) {
+      clearTimeout(waitT);
+      hits.textContent = "";
+      if (r.err) {
+        hits.append(E("p", { className: "warn", style: "margin-top:10px", textContent: String(r.err) }));
+        return;
+      }
+      const l = (r.items || []).map(cleanSong).filter((s) => s && s.k === "yt");
+      if (!l.length) hits.append(E("p", { className: "small", style: "margin-top:10px", textContent: "YouTube found nothing for that." }));
+      l.forEach((s) => {
+        const im = E("img", { src: "https://i.ytimg.com/vi/" + s.id + "/mqdefault.jpg", alt: "", loading: "lazy" }), b = E("button", { type: "button", className: "pri", textContent: state.now ? "Add" : "Play", onclick: () => {
+          add(s, state.now ? "" : "Playing on the screen");
+          b.textContent = "Added";
+        } });
+        const n = E("div", { className: "li pic" }, im, E("div", {}, E("b", { textContent: s.t }), E("span", { textContent: s.by })), b);
+        hits.append(n);
+      });
+    }
     lForm.onsubmit = async (e) => {
       e.preventDefault();
       const s = parseLink(link.value);
@@ -3281,15 +3566,35 @@ input[type=range]::-moz-range-thumb {
       await lookup(s);
       add(s, s.blocked ? "Added. This channel only plays on YouTube itself, so the screen will offer to open it there." : "");
     };
-    const key = E("input", { type: "password", placeholder: "YouTube Data API key", autocomplete: "off", value: store.get("mn-key") || "", onchange: () => {
-      store.set("mn-key", key.value.trim());
-      say2(key.value.trim() ? "Search now works inside the app" : "Key removed");
-    } });
-    key.setAttribute("aria-label", "YouTube API key");
+    const key = E("input", { type: "password", placeholder: "Paste the key here", autocomplete: "off" });
+    key.setAttribute("aria-label", "YouTube search key");
+    const kForm = E("form", { onsubmit: (e) => {
+      e.preventDefault();
+      const k = key.value.trim();
+      if (!/^[\w-]{20,80}$/.test(k)) return say2("That doesn’t look like a Google API key");
+      send({ t: "key", key: k });
+      key.value = "";
+      setup.open = false;
+      say2("YouTube search is on");
+    } }, key, E("button", { className: "pri", textContent: "Save" }));
+    const ol = E("ol", {}), L = (t, h, u) => {
+      const li = E("li", {});
+      li.append(t);
+      if (h) li.append(u ? E("a", { href: u, target: "_blank", rel: "noopener", textContent: h }) : E("code", { textContent: h }));
+      ol.append(li);
+    };
+    L("With a personal Google account, open ", "YouTube Data API", "https://console.cloud.google.com/apis/library/youtube.googleapis.com");
+    L("Create a project if asked, then press Enable.");
+    L("Go to ", "Credentials", "https://console.cloud.google.com/apis/credentials");
+    L("Press Create credentials, API key. Copy it.");
+    L("Safer: edit the key, restrict it to Websites, and add ", location.origin + "/*");
+    L("Paste it here. Everyone in the room can then search, up to 100 searches a day.");
+    const setupT = E("summary", {}), setup = E("details", { className: "setup" }, setupT, ol, kForm, E("p", { className: "small", style: "margin:10px 0 14px", textContent: "The key is kept on this device and the screen, not shown to other singers." }));
     root.append(
       now,
       fForm,
       hits,
+      setup,
       lForm,
       E("p", { className: "small", style: "margin-top:8px", textContent: "YouTube, Spotify or Apple Music links work." }),
       qh,
@@ -3301,13 +3606,13 @@ input[type=range]::-moz-range-thumb {
         {},
         E("summary", { textContent: "More options" }),
         E("button", { type: "button", style: "width:100%", textContent: "Play music from another app", onclick: () => add({ k: "any", id: "", t: "Music from another app", by: "Spotify, Apple Music, anything" }) }),
-        E("p", { className: "small", style: "margin:8px 0 16px", textContent: "Start any song on the computer that runs the screen. The mics stay live over it." }),
-        key,
-        E("p", { className: "small", style: "margin-top:8px", textContent: "Optional. A free Google key shows search results here instead of opening YouTube. It is saved only on this device." })
+        E("p", { className: "small", style: "margin:8px 0 16px", textContent: "Start any song on the computer that runs the screen. The mics stay live over it." })
       )
     );
     drawBook();
-    return (st) => {
+    const update = (st) => {
+      state = st;
+      setupT.textContent = st.search ? "YouTube search is on. Change the key" : "Turn on YouTube search in here (once, free)";
       title.textContent = st.now ? st.now.t : "Nothing playing";
       sub.textContent = st.now ? st.note || st.now.by : "Pick a song below";
       bPlay.textContent = st.playing ? "Pause" : "Play";
@@ -3318,6 +3623,8 @@ input[type=range]::-moz-range-thumb {
       if (!st.queue.length) qBox.append(E("p", { className: "small", textContent: "Empty. Songs you add line up here." }));
       st.queue.forEach((s, i) => qBox.append(row(s, [i ? E("button", { type: "button", textContent: "Next", onclick: () => send({ t: "cmd", c: "top", q: s.q }) }) : "", E("button", { type: "button", textContent: "Remove", onclick: () => send({ t: "cmd", c: "rm", q: s.q }) })])));
     };
+    update.hits = showHits;
+    return update;
   }
 
   // src/player.js
@@ -7578,16 +7885,16 @@ input[type=range]::-moz-range-thumb {
   };
   var okCode = (c) => new RegExp("^[" + AB + "]{5}$").test(c);
   var dev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  function makePeer(code) {
+  function makePeer(code, voice) {
     const o = { debug: 0 };
     const b = dev && new URLSearchParams(location.search).get("broker");
     if (b) {
       const [h, p] = b.split(":");
       Object.assign(o, { host: h, port: +p, path: "/", secure: false, config: { iceServers: [] } });
     }
-    return code ? new $416260bce337df90$export$ecd1fc136c422448(PRE + code, o) : new $416260bce337df90$export$ecd1fc136c422448(o);
+    return code ? new $416260bce337df90$export$ecd1fc136c422448(stageId(code, voice), o) : new $416260bce337df90$export$ecd1fc136c422448(o);
   }
-  var stageId = (code) => PRE + code;
+  var stageId = (code, voice) => PRE + code + (voice ? "-voice" : "");
   function sdpTune(sdp2) {
     const m = sdp2.match(/a=rtpmap:(\d+) opus\/48000/i);
     if (!m) return sdp2;
@@ -7615,7 +7922,7 @@ input[type=range]::-moz-range-thumb {
       if (r.type === "candidate-pair" && r.nominated && r.currentRoundTripTime) rtt = r.currentRoundTripTime * 500;
     });
     jb = mem.jb || 0;
-    return jb + rtt;
+    return { jb, rtt };
   }
 
   // src/app.js
@@ -7645,14 +7952,18 @@ input[type=range]::-moz-range-thumb {
     } catch (e) {
     }
   };
-  function startStage(solo) {
+  function startStage(mode, givenCode) {
+    const solo = mode === "solo", voiceOnly = mode === "voice";
     show("stage");
+    $("stage").classList.toggle("voice", voiceOnly);
     $("stage").classList.toggle("solo", solo);
     stayAwake();
     const desk = makeDesk();
     desk.resume();
     const singers = {};
     const st = { now: null, queue: [], playing: false, vol: 70, note: "" };
+    let helper = null, helperSeen = 0, link = null, testing = false;
+    const found = {};
     let qn = 0, code, peer, tries = 0, blockedSong = null;
     const player = makePlayer($("player"), {
       playing: (p) => {
@@ -7721,10 +8032,28 @@ input[type=range]::-moz-range-thumb {
     }), slide("Echo", 100, 35, (v) => {
       singers.me.echo = v;
     }));
+    const mPick = E("select", { onchange: () => self(mPick.value) });
+    mPick.setAttribute("aria-label", "Which microphone");
+    const mTest = E("button", { type: "button", style: "width:100%;margin-top:8px", textContent: "Measure my real delay", onclick: async () => {
+      if (!singers.me || testing) return;
+      mTest.disabled = true;
+      mTest.textContent = "Listening for beeps. Stay quiet.";
+      mOut.hidden = true;
+      const d = await test("me");
+      mTest.disabled = false;
+      mTest.textContent = "Measure my real delay";
+      mOut.hidden = false;
+      mOut.className = d > 150 ? "warn" : "small";
+      mOut.textContent = !d ? "Couldn’t hear the beeps. Turn the speaker up, move closer to it, and try again." : d > 150 ? "Real delay: " + d + " ms. That is the speaker, most likely Bluetooth. Plug it in with a cable, or turn this mic off and sing out loud over the music." : "Real delay: " + d + " ms. Good to sing with.";
+    } }), mOut = E("p", { style: "margin-top:10px", hidden: true });
+    mOut.setAttribute("role", "status");
+    mine.className = "mine";
+    mine.append(mPick, mTest, mOut);
     $("drawer").prepend(mine);
-    $("drawer").prepend(E("button", { type: "button", textContent: "Close", onclick: () => {
+    $("drawer").prepend(E("button", { type: "button", textContent: "Close", id: "dclose", onclick: () => {
       $("drawer").hidden = true;
     } }));
+    if (solo) $("drawer").hidden = false;
     function handle(m, id) {
       const who = singers[id];
       if (m.t === "add") {
@@ -7750,13 +8079,26 @@ input[type=range]::-moz-range-thumb {
           if (m.c === "top") st.queue.unshift(s);
           sync();
         }
-      } else if (m.t === "cheer") {
+      } else if (m.t === "ping") helperSeen = Date.now();
+      else if (m.t === "key") {
+        const k = String(m.key || "").trim();
+        if (/^[\w-]{20,80}$/.test(k)) store.set("mn-key", k);
+        else if (!k) store.set("mn-key", "");
+        sync();
+      } else if (m.t === "find") find(String(m.q || "").slice(0, 80)).then((r) => {
+        if (id === "host") panel.hits(r);
+        else if (singers[id] && singers[id].conn.open) singers[id].conn.send(r);
+      });
+      else if (m.t === "hush") hush();
+      else if (m.t === "measure" && who) test(id);
+      else if (m.t === "cheer") {
         desk.applause();
         confetti();
       } else if (m.t === "set" && who) {
         who.live = !!m.live;
         who.vol = Math.max(0, Math.min(2, +m.vol || 0));
         who.echo = Math.max(0, Math.min(1, +m.echo || 0));
+        who.via = !!m.via;
         if (m.name) who.name = String(m.name).slice(0, 16);
         mix(id);
         draw();
@@ -7764,8 +8106,55 @@ input[type=range]::-moz-range-thumb {
     }
     const mix = (id) => {
       const s = singers[id];
-      if (s) desk.setVoice(id, s.live && !s.off ? s.vol : 0, s.echo);
+      if (s) desk.setVoice(id, s.live && !s.off && !s.via && !testing ? s.vol : 0, s.echo);
     };
+    let hushT;
+    function hush() {
+      player.setVol(0);
+      clearTimeout(hushT);
+      hushT = setTimeout(() => player.setVol(st.vol), 7500);
+    }
+    async function appPart(s, id) {
+      const v = desk.voices[id], d = s.call && s.call.peerConnection ? await delayOf(s.call.peerConnection, s.mem) : { jb: 0, rtt: 0 };
+      return v && v.quick ? 8 + v.depth + d.rtt : 20 + d.jb + d.rtt;
+    }
+    async function test(id) {
+      if (testing) return;
+      const s = singers[id];
+      testing = true;
+      hush();
+      Object.keys(singers).forEach(mix);
+      await new Promise((r) => setTimeout(r, 900));
+      const real = await desk.measure(id), app = Math.round(await appPart(s, id));
+      testing = false;
+      Object.keys(singers).forEach(mix);
+      player.setVol(st.vol);
+      if (real) {
+        s.hidden = Math.max(0, real - app);
+        s.ms = real;
+      }
+      if (!s.conn) return real;
+      if (s.conn.open) s.conn.send({ t: "real", ms: real, app: Math.min(app, real) });
+      tell(id);
+    }
+    async function find(q) {
+      const key = store.get("mn-key");
+      if (!q) return { t: "hits", q, items: [] };
+      if (!key) return { t: "hits", q, err: "YouTube search isn’t set up yet." };
+      const k = q.toLowerCase();
+      if (found[k]) return found[k];
+      try {
+        const word = /karaoke/i.test(q) ? q : q + " karaoke", j = await (await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=12&q=" + encodeURIComponent(word) + "&key=" + encodeURIComponent(key))).json();
+        if (!j.items) {
+          const why = j.error && j.error.errors && j.error.errors[0] && j.error.errors[0].reason || "";
+          throw new Error(/quota|rateLimit/i.test(why) ? "Today’s 100 free searches are used up. Paste links until tomorrow." : String(j.error && j.error.message || "No answer from YouTube").slice(0, 200));
+        }
+        const txt = (h) => new DOMParser().parseFromString(h, "text/html").documentElement.textContent;
+        return found[k] = { t: "hits", q, items: j.items.filter((i) => i.id && i.id.videoId).map((i) => ({ k: "yt", id: i.id.videoId, t: txt(i.snippet.title), by: txt(i.snippet.channelTitle) })) };
+      } catch (e) {
+        return { t: "hits", q, err: e.message === "Failed to fetch" ? "The screen couldn’t reach YouTube search." : e.message };
+      }
+    }
     function drop(id) {
       const s = singers[id];
       if (!s) return;
@@ -7784,7 +8173,7 @@ input[type=range]::-moz-range-thumb {
       box.textContent = "";
       ids.forEach((id) => {
         const s = singers[id];
-        s.b = E("button", { type: "button", className: "wipe" + (s.live && !s.off ? "" : " off"), textContent: s.name, title: s.off ? "Unmute" : "Mute", onclick: () => {
+        s.b = E("button", { type: "button", className: "wipe" + (s.live && !s.off ? "" : " off"), textContent: s.name + (s.via ? " (voice speaker)" : ""), title: s.off ? "Unmute" : "Mute", onclick: () => {
           s.off = !s.off;
           mix(id);
           draw();
@@ -7794,34 +8183,64 @@ input[type=range]::-moz-range-thumb {
       if (!ids.length) box.append(E("span", { className: "small", textContent: "No mics yet" }));
     }
     function sync() {
+      if (voiceOnly) {
+        $("lhead").textContent = "Voice speaker";
+        $("lmsg").textContent = link && link.open ? "Voices come out here with less delay. The TV keeps playing the song. Leave this page open." : "Looking for the TV with this code. Open Mic Night on the TV first.";
+        Object.keys(singers).forEach(tell);
+        return;
+      }
+      st.search = !!store.get("mn-key");
+      st.vs = !!helper;
       $("next").textContent = st.queue.length ? "Next: " + st.queue[0].t : "";
       const idle = !st.now || st.now.k === "any";
       if ($("block").hidden) $("lobby").hidden = !idle;
       $("lhead").textContent = st.now && st.now.k === "any" ? "Mics are live" : solo ? "Pick a song" : "Scan to sing";
-      $("lmsg").textContent = st.now && st.now.k === "any" ? "Start any song in Spotify, Apple Music or another tab on this computer. Leave this page open." : solo ? "Tap Songs to choose. Friends can scan the square to add their phones as mics." : "Point your phone’s camera at the square. No app to install.";
+      $("lmsg").textContent = st.now && st.now.k === "any" ? "Start any song in Spotify, Apple Music or another tab on this computer. Leave this page open." : solo ? "Your mic is live on this phone. Friends can scan the square to join as extra mics." : "Point your phone’s camera at the square. No app to install.";
       panel(st);
       Object.keys(singers).forEach(tell);
     }
     function tell(id) {
       const s = singers[id];
-      if (s.conn && s.conn.open) s.conn.send({ t: "state", st: { now: st.now, queue: st.queue, playing: st.playing, vol: st.vol, note: st.note }, ms: s.ms || 0, got: !!desk.voices[id], off: !!s.off });
+      if (s.conn && s.conn.open) s.conn.send({ t: "state", st: { now: st.now, queue: st.queue, playing: st.playing, vol: st.vol, note: st.note, search: st.search, vs: st.vs }, ms: s.ms || 0, got: !!desk.voices[id], off: !!s.off });
     }
     function open() {
-      peer = makePeer(code);
+      peer = makePeer(code, voiceOnly);
       peer.on("open", () => {
         tries = 0;
         $("code").textContent = code;
         $("mini").textContent = solo ? "" : code;
+        if (voiceOnly) {
+          attachTv();
+          return;
+        }
         const q = (0, import_qrcode_generator.default)(0, "M");
         q.addData(location.href.split(/[?#]/)[0] + location.search + "#" + code);
         q.make();
         $("qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       });
       peer.on("connection", (c) => {
+        if (c.metadata && c.metadata.role === "voice") {
+          c.on("open", () => {
+            helper = c;
+            helperSeen = Date.now();
+            say("Voice speaker connected");
+            sync();
+          });
+          c.on("data", () => {
+            helperSeen = Date.now();
+          });
+          c.on("close", () => {
+            if (helper === c) {
+              helper = null;
+              sync();
+            }
+          });
+          return;
+        }
         const id = "p" + String(c.metadata && c.metadata.cid || c.peer).slice(0, 24);
         c.on("open", () => {
           drop(id);
-          singers[id] = { name: String(c.metadata && c.metadata.name || "Singer").slice(0, 16), live: false, vol: 1, echo: 0.35, conn: c, mem: {}, seen: Date.now() };
+          singers[id] = { name: String(c.metadata && c.metadata.name || "Singer").slice(0, 16), live: false, vol: 1, echo: 0.35, conn: c, mem: {}, seen: Date.now(), lane: lane(c), hidden: null };
           draw();
           tell(id);
           say(singers[id].name + " joined");
@@ -7852,6 +8271,7 @@ input[type=range]::-moz-range-thumb {
           s.heard = stream;
           hurry(call.peerConnection);
           desk.addVoice(id, stream);
+          desk.addFast(id, s.lane);
           mix(id);
           tell(id);
         });
@@ -7862,9 +8282,12 @@ input[type=range]::-moz-range-thumb {
         }, 1500);
       });
       peer.on("error", (e) => {
-        if (e.type === "unavailable-id") {
+        if (e.type === "peer-unavailable") {
+          link = null;
+          sync();
+        } else if (e.type === "unavailable-id") {
           peer.destroy();
-          if (++tries > 5) {
+          if (++tries > 5 && !voiceOnly) {
             code = newCode();
             tries = 0;
           }
@@ -7875,20 +8298,44 @@ input[type=range]::-moz-range-thumb {
         } else if (e.type === "browser-incompatible") $("lmsg").textContent = "This browser can’t receive phone mics. Use Chrome, Edge or Safari on a laptop connected to the TV.";
       });
     }
-    try {
+    function attachTv() {
+      const c = link = peer.connect(stageId(code), { metadata: { role: "voice" }, reliable: true });
+      c.on("open", () => sync());
+      c.on("close", () => {
+        if (link === c) link = null;
+        sync();
+      });
+    }
+    if (voiceOnly) {
+      code = givenCode;
+      setInterval(() => {
+        if (link && link.open) link.send({ t: "ping" });
+        else if (peer && peer.open && !peer.destroyed) {
+          if (link) try {
+            link.close();
+          } catch (e) {
+          }
+          attachTv();
+        }
+      }, 3e3);
+      ["bSelf", "bSongs", "qr", "next"].forEach((i) => {
+        $(i).hidden = true;
+      });
+    } else try {
       code = sessionStorage.getItem("mn-code");
     } catch (e) {
     }
     if (!code || !okCode(code)) code = newCode();
-    try {
+    if (!voiceOnly) try {
       sessionStorage.setItem("mn-code", code);
     } catch (e) {
     }
     open();
     draw();
     sync();
-    async function self() {
-      if (singers.me) {
+    async function self(dev2) {
+      if (singers.me && dev2) drop("me");
+      else if (singers.me) {
         drop("me");
         mine.hidden = true;
         $("bSelf").textContent = "Sing from this device";
@@ -7897,7 +8344,7 @@ input[type=range]::-moz-range-thumb {
       }
       try {
         session("auto");
-        const s = await openMic();
+        const s = await openMic(typeof dev2 === "string" ? dev2 : "");
         session("play-and-record");
         await desk.resume();
         singers.me = { name: store.get("mn-name") || "You", live: true, vol: 1, echo: 0.35, stop: () => s.getTracks().forEach((t) => t.stop()) };
@@ -7907,11 +8354,23 @@ input[type=range]::-moz-range-thumb {
         mine.querySelectorAll("input").forEach((r) => r.oninput());
         $("bSelf").textContent = "Turn this mic off";
         draw();
+        const l = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput"), cur = s.getAudioTracks()[0].getSettings().deviceId;
+        mPick.textContent = "";
+        l.forEach((d, i) => mPick.append(E("option", { value: d.deviceId, textContent: "Mic: " + (d.label || "Microphone " + (i + 1)), selected: d.deviceId === cur })));
+        mPick.hidden = l.length < 2;
+        s.getAudioTracks()[0].onended = () => {
+          if (singers.me) {
+            drop("me");
+            mine.hidden = true;
+            $("bSelf").textContent = "Sing from this device";
+            say("This phone’s mic stopped. Tap to turn it back on.");
+          }
+        };
       } catch (e) {
         say(micError(e));
       }
     }
-    $("bSelf").onclick = self;
+    $("bSelf").onclick = () => self();
     $("bSongs").onclick = () => {
       $("drawer").hidden = !$("drawer").hidden;
     };
@@ -7924,6 +8383,7 @@ input[type=range]::-moz-range-thumb {
     if (!document.documentElement.requestFullscreen) $("bFull").hidden = true;
     if (solo) self();
     setInterval(() => {
+      desk.pick();
       Object.keys(singers).forEach((id) => {
         const s = singers[id];
         if (s.b) s.b.style.setProperty("--p", s.live && !s.off ? Math.round(desk.level(id) * 100) : 0);
@@ -7933,6 +8393,10 @@ input[type=range]::-moz-range-thumb {
     setInterval(async () => {
       const ctx = desk.ctx;
       if (ctx.state !== "running") desk.resume();
+      if (helper && Date.now() - helperSeen > 11e3) {
+        helper = null;
+        sync();
+      }
       for (const id of Object.keys(singers)) {
         const s = singers[id];
         if (!s.conn) continue;
@@ -7941,7 +8405,8 @@ input[type=range]::-moz-range-thumb {
           continue;
         }
         if (s.call && s.call.peerConnection) try {
-          s.ms = Math.round(await delayOf(s.call.peerConnection, s.mem) + 25 + 1e3 * ((ctx.baseLatency || 0) + (ctx.outputLatency || 0)));
+          const a = await appPart(s, id);
+          s.ms = Math.round(a + (s.hidden === null ? 12 + 1e3 * outDelay(ctx) : s.hidden));
         } catch (e) {
         }
         if (singers[id]) tell(id);
@@ -7961,7 +8426,7 @@ input[type=range]::-moz-range-thumb {
       }
     });
     window.addEventListener("pagehide", () => peer && peer.destroy());
-    window.micNight = { desk, st, singers, get code() {
+    window.micNight = { mode, desk, st, singers, get code() {
       return code;
     } };
   }
@@ -7978,24 +8443,30 @@ input[type=range]::-moz-range-thumb {
     show("mic");
     stayAwake();
     store.set("mn-name", name);
-    history.replaceState(null, "", "#" + code);
+    history.replaceState(null, "", location.pathname + location.search + "#" + code);
     let cid = store.get("mn-cid");
     if (!cid) {
       cid = newCode() + newCode();
       store.set("mn-cid", cid);
     }
-    let peer, conn, call, live = true, vol = +(store.get("mn-vol") || 100), echo = +(store.get("mn-echo") || 35), heard = 0, timer, gen = 0, ctx, an, buf, got = false, reopening = false, mute = 0;
+    let peer, tv = null, vs = null, live = true, vol = +(store.get("mn-vol") || 100), echo = +(store.get("mn-echo") || 35), timer, gen = 0, ctx, an, buf, src, cap, zero, worklets, reopening = false, keySent = false, vsTry = 0;
     $("mroom").textContent = "Room " + code;
     $("rVol").value = vol;
     $("rEcho").value = echo;
+    const up = (l) => !!(l && l.conn && l.conn.open), via = () => up(vs) && vs.got;
     const send = (m) => {
-      if (conn && conn.open) conn.send(m);
+      if (up(tv)) tv.conn.send(m);
       else say("Not connected to the screen yet");
     };
-    const panel = songsPanel($("msongs"), send, say);
-    panel({ now: null, queue: [], playing: false, vol: 70 });
+    const panel = songsPanel($("msongs"), (m) => {
+      if (m.t === "key") store.set("mn-key", m.key);
+      send(m);
+    }, say);
+    panel({ now: null, queue: [], playing: false, vol: 70, search: true });
     const push = () => {
-      if (conn && conn.open) conn.send({ t: "set", live, vol: vol / 100, echo: echo / 100, name });
+      const m = { t: "set", live, vol: vol / 100, echo: echo / 100, name };
+      if (up(tv)) tv.conn.send(Object.assign({ via: via() }, m));
+      if (up(vs)) vs.conn.send(m);
     };
     const track = () => stream && stream.getAudioTracks()[0];
     function paint() {
@@ -8006,26 +8477,45 @@ input[type=range]::-moz-range-thumb {
       $("mword").textContent = !ok ? "Mic paused" : live ? "You’re live" : "Mic off";
       $("mhint").textContent = !ok ? "Tap the mic to wake it up" : live ? "Hold the phone close, like a real mic" : "Tap the mic to go live";
     }
-    function meter() {
+    async function tap() {
       try {
         if (!ctx) {
           const AC = window.AudioContext || window.webkitAudioContext;
-          ctx = new AC();
+          ctx = new AC({ latencyHint: "interactive" });
+          zero = ctx.createGain();
+          zero.gain.value = 0;
+          zero.connect(ctx.destination);
+          worklets = loadWorklets(ctx);
         }
+        ctx.resume();
+        if (src) src.disconnect();
+        const s = src = ctx.createMediaStreamSource(stream);
         an = ctx.createAnalyser();
         an.fftSize = 512;
         buf = new Uint8Array(512);
-        ctx.createMediaStreamSource(stream).connect(an);
-        ctx.resume();
+        s.connect(an);
+        an.connect(zero);
+        if (!await worklets || src !== s) return;
+        if (!cap) {
+          cap = new AudioWorkletNode(ctx, "mn-cap", { channelCount: 1, channelCountMode: "explicit" });
+          cap.connect(zero);
+          cap.port.onmessage = (e) => {
+            const l = via() ? vs : tv;
+            if (l && l.lane && l.lane.readyState === "open" && l.lane.bufferedAmount < 6e3) try {
+              l.lane.send(e.data);
+            } catch (x) {
+            }
+          };
+        }
+        s.connect(cap);
       } catch (e) {
-        an = null;
       }
     }
     function watch() {
       const t = track();
       if (!t) return;
       t.onended = t.onmute = t.onunmute = paint;
-      meter();
+      tap();
       paint();
     }
     async function devices() {
@@ -8046,34 +8536,102 @@ input[type=range]::-moz-range-thumb {
         stream = await openMic(id);
         watch();
         devices();
-        const s = call && call.peerConnection && call.peerConnection.getSenders().find((x) => x.track && x.track.kind === "audio" || !x.track);
-        if (s && call.open) await s.replaceTrack(track());
-        else ring();
+        for (const l of [tv, vs]) {
+          if (!up(l)) continue;
+          const s = l.call && l.call.open && l.call.peerConnection.getSenders().find((x) => x.track && x.track.kind === "audio" || !x.track);
+          if (s) await s.replaceTrack(track());
+          else ring(l);
+        }
       } catch (e) {
         say(micError(e));
         paint();
       }
       reopening = false;
     }
-    function ring() {
-      if (!conn || !conn.open || !stream) return;
-      if (call) try {
-        call.close();
+    function ring(l) {
+      if (!up(l) || !stream) return;
+      if (l.call) try {
+        l.call.close();
       } catch (e) {
       }
-      call = peer.call(stageId(code), stream, { metadata: { cid }, sdpTransform: sdpTune });
+      l.call = peer.call(stageId(code, l.voice), stream, { metadata: { cid }, sdpTransform: sdpTune });
     }
     const status = (t, bad) => {
       $("mstat").textContent = t;
       $("mstat").className = bad ? "warn" : "";
     };
+    function report() {
+      const l = via() ? vs : tv;
+      if (!tv) return;
+      status(tv.off ? "Muted by the screen" : !l.got ? "Connecting your mic" : l.ms ? "On air, " + l.ms + " ms delay" : "On air", tv.off || l.ms > 150);
+      $("slowtip").hidden = !(l.ms > 150);
+    }
+    function attach(voice, me, lost) {
+      const l = { voice, got: false, heard: Date.now(), ms: 0, miss: 0 };
+      l.conn = peer.connect(stageId(code, voice), { metadata: { cid, name }, reliable: true });
+      l.conn.on("open", () => {
+        if (me !== gen) return;
+        l.heard = Date.now();
+        l.lane = lane(l.conn);
+        if (!voice) status("Connected");
+        push();
+        setTimeout(() => {
+          if (me === gen) {
+            push();
+            ring(l);
+          }
+        }, 150);
+      });
+      l.conn.on("data", (m) => {
+        if (me !== gen || !m) return;
+        l.heard = Date.now();
+        if (m.t === "hits" && !voice) panel.hits(m);
+        if (m.t === "real") result(m);
+        if (m.t !== "state") return;
+        const first = m.got && !l.got;
+        l.got = m.got;
+        l.ms = m.ms;
+        l.off = m.off;
+        if (first) push();
+        if (!voice) {
+          panel(m.st);
+          const k = store.get("mn-key");
+          if (!m.st.search && k && !keySent) {
+            keySent = true;
+            l.conn.send({ t: "key", key: k });
+          }
+          if (m.st.vs && !vs && Date.now() - vsTry > 4e3) {
+            vsTry = Date.now();
+            vs = attach(true, me, () => {
+              vs = null;
+              push();
+              report();
+            });
+          }
+          if (!m.st.vs && vs) {
+            const o = vs;
+            vs = null;
+            try {
+              o.conn.close();
+            } catch (e) {
+            }
+            push();
+          }
+        }
+        report();
+      });
+      l.conn.on("close", () => {
+        if (me === gen && (voice ? vs === l : tv === l)) lost();
+      });
+      return l;
+    }
     function dial() {
       const me = ++gen;
       clearTimeout(timer);
       if (peer) peer.destroy();
+      tv = vs = null;
+      keySent = false;
       status("Connecting");
-      got = false;
-      heard = Date.now();
       let failed = false;
       const again = (why, wait) => {
         if (me !== gen || failed) return;
@@ -8083,40 +8641,51 @@ input[type=range]::-moz-range-thumb {
       };
       peer = makePeer();
       peer.on("open", () => {
-        if (me !== gen) return;
-        conn = peer.connect(stageId(code), { metadata: { cid, name }, reliable: true });
-        conn.on("open", () => {
-          if (me !== gen) return;
-          heard = Date.now();
-          status("Connected");
-          push();
-          setTimeout(() => {
-            if (me === gen) {
-              push();
-              ring();
-            }
-          }, 150);
-        });
-        conn.on("data", (m) => {
-          if (me !== gen || !m || m.t !== "state") return;
-          heard = Date.now();
-          if (m.got && !got) push();
-          got = m.got;
-          panel(m.st);
-          status(m.off ? "Muted by the screen" : !got ? "Connecting your mic" : m.ms > 160 ? "Delay " + m.ms + " ms: use a cable" : m.ms ? "On air, " + m.ms + " ms delay" : "On air", m.off || m.ms > 160);
-        });
-        conn.on("close", () => again("Lost the screen, retrying"));
+        if (me !== gen || tv) return;
+        tv = attach(false, me, () => again("Lost the screen, retrying"));
       });
-      peer.on("error", (e) => again(e.type === "peer-unavailable" ? "No screen with code " + code : e.type === "browser-incompatible" ? "This browser can’t send audio. Try Safari or Chrome." : "Connection trouble, retrying"));
+      peer.on("error", (e) => {
+        if (e.type === "peer-unavailable" && /-voice/.test(e.message)) {
+          vs = null;
+          return;
+        }
+        again(e.type === "peer-unavailable" ? "No screen with code " + code : e.type === "browser-incompatible" ? "This browser can’t send audio. Try Safari or Chrome." : "Connection trouble, retrying");
+      });
       peer.on("disconnected", () => {
-        if (me === gen && conn && conn.open) setTimeout(() => {
+        if (me === gen && up(tv)) setTimeout(() => {
           if (me === gen && !peer.destroyed && peer.disconnected) peer.reconnect();
         }, 2e3);
       });
       setTimeout(() => {
-        if (me === gen && !(conn && conn.open)) again("Can’t reach the screen. Are both on the same Wi‑Fi?");
+        if (me === gen && !up(tv)) again("Can’t reach the screen. Are both on the same Wi‑Fi?");
       }, 12e3);
     }
+    let testT;
+    function endTest(t) {
+      clearTimeout(testT);
+      $("mtest").disabled = false;
+      $("mtest").textContent = "Measure my real delay";
+      $("mreal").textContent = t;
+      $("mreal").hidden = !t;
+    }
+    function result(m) {
+      endTest(!m.ms ? "Couldn’t hear the beeps. Turn the sound up, hold the phone nearer the speaker, and try again." : "Real delay: " + m.ms + " ms. The app and Wi‑Fi take " + m.app + " ms. " + (via() ? "The voice speaker" : "The TV’s own sound") + " and your phone’s mic take " + (m.ms - m.app) + " ms.");
+    }
+    $("mtest").onclick = () => {
+      const l = via() ? vs : tv;
+      if (!up(l) || !l.got) return say("Not connected to the screen yet");
+      if (!live) {
+        live = true;
+        paint();
+        push();
+      }
+      if (l === vs) send({ t: "hush" });
+      l.conn.send({ t: "measure" });
+      $("mtest").disabled = true;
+      $("mtest").textContent = "Listening for beeps. Stay quiet.";
+      clearTimeout(testT);
+      testT = setTimeout(() => endTest("No answer from the screen. Try again."), 15e3);
+    };
     $("micb").onclick = () => {
       const t = track();
       if (!t || t.readyState !== "live" || t.muted) {
@@ -8159,17 +8728,30 @@ input[type=range]::-moz-range-thumb {
         const t = track();
         if (!t || t.readyState !== "live" || t.muted) reopen($("mdev").value);
       }, 600);
-      if (Date.now() - heard > 7e3) dial();
+      if (!tv || Date.now() - tv.heard > 7e3) dial();
     });
+    ["click", "touchend"].forEach((e) => document.addEventListener(e, () => {
+      if (ctx && ctx.state !== "running") ctx.resume();
+    }));
     setInterval(() => {
       push();
-      if (!document.hidden && conn && conn.open && Date.now() - heard > 8e3) dial();
-      else if (conn && conn.open && !got) {
-        if (++mute > 2) {
-          mute = 0;
-          ring();
+      if (!document.hidden && up(tv) && Date.now() - tv.heard > 8e3) return dial();
+      if (vs && Date.now() - vs.heard > 9e3) {
+        const o = vs;
+        vs = null;
+        try {
+          o.conn.close();
+        } catch (e) {
         }
-      } else mute = 0;
+        push();
+      }
+      for (const l of [tv, vs]) if (up(l)) {
+        if (l.got) l.miss = 0;
+        else if (++l.miss > 2) {
+          l.miss = 0;
+          ring(l);
+        }
+      }
     }, 3e3);
     setInterval(() => {
       let l = 0;
@@ -8182,6 +8764,11 @@ input[type=range]::-moz-range-thumb {
     watch();
     devices();
     dial();
+    window.micPhone = { get tv() {
+      return tv;
+    }, get vs() {
+      return vs;
+    } };
   }
   function toJoin() {
     show("join");
@@ -8192,8 +8779,8 @@ input[type=range]::-moz-range-thumb {
       if (!$("jname").value) $("jname").focus();
     } else $("jcode").focus();
   }
-  $("goStage").onclick = () => startStage(false);
-  $("goSolo").onclick = () => startStage(true);
+  $("goStage").onclick = () => startStage("tv");
+  $("goSolo").onclick = () => startStage("solo");
   $("goJoin").onclick = toJoin;
   $("jform").onsubmit = async (e) => {
     e.preventDefault();
@@ -8209,6 +8796,15 @@ input[type=range]::-moz-range-thumb {
       $("jmsg").textContent = micError(err);
       $("jmsg").className = "warn";
     }
+  };
+  $("beVoice").onclick = () => {
+    const code = $("jcode").value.trim().toUpperCase();
+    if (!okCode(code)) {
+      $("jmsg").textContent = "Type the five-letter code from the TV first.";
+      $("jcode").focus();
+      return;
+    }
+    startStage("voice", code);
   };
   if (okCode(location.hash.slice(1).toUpperCase())) toJoin();
 })();

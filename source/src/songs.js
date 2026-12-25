@@ -54,34 +54,37 @@ export function songsPanel(root, send, say) {
     book.textContent = ''; l.forEach(s => book.append(row(s, [E('button', { type: 'button', textContent: 'Add', onclick: () => add(s) })])));
     if (!l.length) book.append(E('p', { className: 'small', textContent: 'Not in the songbook. Press Search to look on YouTube.' })); }
   find.oninput = drawBook;
-  fForm.onsubmit = async e => { e.preventDefault(); const q = find.value.trim(); if (!q) return;
-    const key = store.get('mn-key'), url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q + ' zoom karaoke'); hits.textContent = '';
-    if (!key) { const a = E('a', { href: url, target: '_blank', rel: 'noopener', textContent: 'Open YouTube results for “' + q + '”' });
-      hits.append(E('p', { style: 'margin-top:12px' }, a), E('p', { className: 'small', textContent: 'Pick a video, tap Share, Copy link, then come back and paste it below.' })); return; }
-    try { const j = await (await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=8&q=' + encodeURIComponent(q + ' karaoke') + '&key=' + encodeURIComponent(key))).json();
-      if (!j.items) throw new Error(j.error && j.error.message || 'no answer');
-      const txt = h => new DOMParser().parseFromString(h, 'text/html').documentElement.textContent;
-      j.items.forEach(i => { const s = { k: 'yt', id: i.id.videoId, t: txt(i.snippet.title), by: txt(i.snippet.channelTitle) }; hits.append(row(s, [E('button', { type: 'button', className: 'pri', textContent: 'Add', onclick: () => add(s) })])); });
-      if (!j.items.length) hits.append(E('p', { className: 'small', textContent: 'YouTube found nothing for that.' }));
-    } catch (err) { hits.append(E('p', { className: 'warn', textContent: 'YouTube search failed: ' + err.message })); } };
+  let state = { search: false }, waitT;
+  fForm.onsubmit = e => { e.preventDefault(); const q = find.value.trim(); if (!q) return; find.blur(); hits.textContent = '';
+    if (!state.search) { const a = E('a', { href: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q + ' zoom karaoke'), target: '_blank', rel: 'noopener', textContent: 'Open YouTube results for “' + q + '”' });
+      hits.append(E('p', { style: 'margin-top:12px' }, a), E('p', { className: 'small', textContent: 'Pick a video, tap Share, Copy link, then paste it below. Or turn on in-app search.' })); setup.open = true; return; }
+    hits.append(E('p', { className: 'small', style: 'margin-top:10px', textContent: 'Searching YouTube…' })); clearTimeout(waitT); waitT = setTimeout(() => showHits({ err: 'No answer from the screen. Is it still connected?' }), 12000); send({ t: 'find', q }); };
+  function showHits(r) { clearTimeout(waitT); hits.textContent = ''; if (r.err) { hits.append(E('p', { className: 'warn', style: 'margin-top:10px', textContent: String(r.err) })); return; }
+    const l = (r.items || []).map(cleanSong).filter(s => s && s.k === 'yt'); if (!l.length) hits.append(E('p', { className: 'small', style: 'margin-top:10px', textContent: 'YouTube found nothing for that.' }));
+    l.forEach(s => { const im = E('img', { src: 'https://i.ytimg.com/vi/' + s.id + '/mqdefault.jpg', alt: '', loading: 'lazy' }), b = E('button', { type: 'button', className: 'pri', textContent: state.now ? 'Add' : 'Play', onclick: () => { add(s, state.now ? '' : 'Playing on the screen'); b.textContent = 'Added'; } });
+      const n = E('div', { className: 'li pic' }, im, E('div', {}, E('b', { textContent: s.t }), E('span', { textContent: s.by })), b); hits.append(n); }); }
   lForm.onsubmit = async e => { e.preventDefault(); const s = parseLink(link.value);
     if (!s) return say('That isn’t a YouTube, Spotify or Apple Music link');
     link.value = ''; await lookup(s);
     add(s, s.blocked ? 'Added. This channel only plays on YouTube itself, so the screen will offer to open it there.' : ''); };
 
-  const key = E('input', { type: 'password', placeholder: 'YouTube Data API key', autocomplete: 'off', value: store.get('mn-key') || '', onchange: () => { store.set('mn-key', key.value.trim()); say(key.value.trim() ? 'Search now works inside the app' : 'Key removed'); } }); key.setAttribute('aria-label', 'YouTube API key');
-  root.append(now, fForm, hits, lForm, E('p', { className: 'small', style: 'margin-top:8px', textContent: 'YouTube, Spotify or Apple Music links work.' }),
+  const key = E('input', { type: 'password', placeholder: 'Paste the key here', autocomplete: 'off' }); key.setAttribute('aria-label', 'YouTube search key');
+  const kForm = E('form', { onsubmit: e => { e.preventDefault(); const k = key.value.trim(); if (!/^[\w-]{20,80}$/.test(k)) return say('That doesn’t look like a Google API key'); send({ t: 'key', key: k }); key.value = ''; setup.open = false; say('YouTube search is on'); } }, key, E('button', { className: 'pri', textContent: 'Save' }));
+  const ol = E('ol', {}), L = (t, h, u) => { const li = E('li', {}); li.append(t); if (h) li.append(u ? E('a', { href: u, target: '_blank', rel: 'noopener', textContent: h }) : E('code', { textContent: h })); ol.append(li); };
+  L('With a personal Google account, open ', 'YouTube Data API', 'https://console.cloud.google.com/apis/library/youtube.googleapis.com'); L('Create a project if asked, then press Enable.'); L('Go to ', 'Credentials', 'https://console.cloud.google.com/apis/credentials'); L('Press Create credentials, API key. Copy it.'); L('Safer: edit the key, restrict it to Websites, and add ', location.origin + '/*'); L('Paste it here. Everyone in the room can then search, up to 100 searches a day.');
+  const setupT = E('summary', {}), setup = E('details', { className: 'setup' }, setupT, ol, kForm, E('p', { className: 'small', style: 'margin:10px 0 14px', textContent: 'The key is kept on this device and the screen, not shown to other singers.' }));
+  root.append(now, fForm, hits, setup, lForm, E('p', { className: 'small', style: 'margin-top:8px', textContent: 'YouTube, Spotify or Apple Music links work.' }),
     qh, qBox, E('h2', { textContent: 'Songbook' }), book,
     E('details', {}, E('summary', { textContent: 'More options' }),
       E('button', { type: 'button', style: 'width:100%', textContent: 'Play music from another app', onclick: () => add({ k: 'any', id: '', t: 'Music from another app', by: 'Spotify, Apple Music, anything' }) }),
-      E('p', { className: 'small', style: 'margin:8px 0 16px', textContent: 'Start any song on the computer that runs the screen. The mics stay live over it.' }),
-      key, E('p', { className: 'small', style: 'margin-top:8px', textContent: 'Optional. A free Google key shows search results here instead of opening YouTube. It is saved only on this device.' })));
+      E('p', { className: 'small', style: 'margin:8px 0 16px', textContent: 'Start any song on the computer that runs the screen. The mics stay live over it.' })));
   drawBook();
-  return st => {
+  const update = st => { state = st; setupT.textContent = st.search ? 'YouTube search is on. Change the key' : 'Turn on YouTube search in here (once, free)';
     title.textContent = st.now ? st.now.t : 'Nothing playing'; sub.textContent = st.now ? (st.note || st.now.by) : 'Pick a song below';
     bPlay.textContent = st.playing ? 'Pause' : 'Play'; [bPlay, bRe].forEach(b => b.disabled = !st.now || st.now.k === 'any' || st.now.k === 'ap'); bSkip.disabled = !st.now;
     if (document.activeElement !== vol) vol.value = st.vol;
     qBox.textContent = ''; if (!st.queue.length) qBox.append(E('p', { className: 'small', textContent: 'Empty. Songs you add line up here.' }));
     st.queue.forEach((s, i) => qBox.append(row(s, [i ? E('button', { type: 'button', textContent: 'Next', onclick: () => send({ t: 'cmd', c: 'top', q: s.q }) }) : '', E('button', { type: 'button', textContent: 'Remove', onclick: () => send({ t: 'cmd', c: 'rm', q: s.q }) })])));
   };
+  update.hits = showHits; return update;
 }
